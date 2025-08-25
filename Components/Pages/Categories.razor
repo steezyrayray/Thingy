@@ -1,0 +1,131 @@
+﻿@page "/categories"
+@using Thingy.Models
+
+<PageTitle>Kategorien</PageTitle>
+
+<MudText Typo="Typo.h4" GutterBottom="true">Deine Kategorien</MudText>
+
+<MudPaper Class="pa-4 mb-4" Elevation="2">
+    <MudTextField @bind-Value="NewCategoryName" Label="Neue Kategorie" Variant="Variant.Outlined" />
+    <MudButton OnClick="AddCategory" Color="Color.Primary" Class="mt-2">Hinzufügen</MudButton>
+</MudPaper>
+
+@if (!UserCategories.Any() && !DefaultCategories.Any())
+{
+    <MudText>Keine Kategorien vorhanden.</MudText>
+}
+else
+{
+    @if (UserCategories.Any())
+    {
+        <MudText Typo="Typo.h6" Class="mt-4">Deine Kategorien</MudText>
+        <MudList T="string">
+            @foreach (var cat in UserCategories)
+            {
+                <MudListItem>
+                    <MudStack Row="true" AlignItems="AlignItems.Center" Justify="Justify.SpaceBetween" Style="width: 100%;">
+                        <MudText>@cat.Name</MudText>
+                        <MudIconButton Icon="@Icons.Material.Filled.Delete" Color="Color.Error" OnClick="@(() => DeleteCategory(cat))" />
+                    </MudStack>
+                </MudListItem>
+            }
+        </MudList>
+    }
+
+    @if (DefaultCategories.Any())
+    {
+        <MudText Typo="Typo.h6" Class="mt-4">Standardkategorien</MudText>
+        <MudList T="string">
+            @foreach (var cat in DefaultCategories)
+            {
+                <MudListItem>
+                    <MudText>@cat.Name</MudText>
+                </MudListItem>
+            }
+        </MudList>
+    }
+}
+
+@code {
+    private List<Category> UserCategories = new();
+    private List<Category> DefaultCategories = new();
+    private string NewCategoryName = string.Empty;
+    private int CurrentUserId;
+    private bool IsLoading = true;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if(firstRender)
+        {
+            string userId = await JS.InvokeAsync<string>("getUserId");
+            if (!int.TryParse(userId, out CurrentUserId))
+            {
+                Snackbar.Add("Benutzer nicht eingeloggt!", Severity.Error);
+                return;
+            }
+            LoadData();
+        }
+    }
+
+
+    private void LoadData()
+    {
+        using var db = new ThingyContext();
+        UserCategories = db.Categories
+            .Where(c => c.UserId == CurrentUserId)
+            .OrderBy(c => c.Name)
+            .ToList();
+
+        DefaultCategories = db.Categories
+            .Where(c => c.UserId == null)
+            .OrderBy(c => c.Name)
+            .ToList();
+        StateHasChanged();
+    }
+
+    private void AddCategory()
+    {
+        if (string.IsNullOrWhiteSpace(NewCategoryName))
+        {
+            Snackbar.Add("Name darf nicht leer sein.", Severity.Warning);
+            return;
+        }
+
+        using var db = new ThingyContext();
+        var exists = db.Categories.Any(c => c.Name == NewCategoryName && c.UserId == CurrentUserId);
+        if (exists)
+        {
+            Snackbar.Add("Diese Kategorie existiert bereits.", Severity.Warning);
+            return;
+        }
+
+        var newCategory = new Category
+        {
+            Name = NewCategoryName.Trim(),
+            UserId = CurrentUserId
+        };
+
+        db.Categories.Add(newCategory);
+        db.SaveChanges();
+
+        NewCategoryName = string.Empty;
+        LoadData();
+        Snackbar.Add("Kategorie hinzugefügt!", Severity.Success);
+    }
+
+    private void DeleteCategory(Category category)
+    {
+        using var db = new ThingyContext();
+
+        var existingCategory = db.Categories.FirstOrDefault(c => c.Id == category.Id && c.UserId == CurrentUserId);
+        var allThingiesOfThatCategory = db.Thingies.Where(t => t.CategoryId == existingCategory.Id).ToList();
+        foreach(Thingy thingy in allThingiesOfThatCategory)
+        {
+            thingy.CategoryId = 11; 
+        };
+        db.Categories.Remove(existingCategory);
+        db.SaveChanges();
+        LoadData();
+        Snackbar.Add($"Kategorie '{existingCategory.Name}' gelöscht.", Severity.Info);
+    }
+}

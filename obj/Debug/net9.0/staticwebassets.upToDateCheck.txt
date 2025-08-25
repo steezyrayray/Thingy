@@ -1,0 +1,2 @@
+wwwroot\favicon.ico
+C:\DEV\Thingy\wwwroot\favicon.ico

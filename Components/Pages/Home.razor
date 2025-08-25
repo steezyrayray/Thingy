@@ -1,0 +1,285 @@
+﻿@page "/home"
+@using System.Data.Entity
+@using Thingy.Models
+@inject IJSRuntime JS
+@inject ISnackbar Snackbar
+
+<PageTitle>Home</PageTitle>
+
+<MudText Typo="Typo.h4" GutterBottom="true">Räume</MudText>
+
+    <MudStack Row="true" Spacing="2" Class="overflow-x-auto pb-4 mb-3">
+        <MudButton Class="ma-2" @onclick="OpenCreateRoomDialogAsync" Style="min-width: 120px; height: 120px;border:1px solid var(--mud-palette-lines-default);">
+            <MudStack Justify="Justify.Center" AlignItems="AlignItems.Center">
+                <MudIcon Icon="@Icons.Material.Filled.Add" Size="Size.Large" />
+                <MudText Typo="Typo.body2">Hinzufügen</MudText>
+            </MudStack>
+        </MudButton>
+
+        @foreach (var room in AllRooms)
+        {
+        <MudCard Class="ma-2 cursor-pointer position-relative"
+                 Style="@GetRoomCardStyle(room.Id)"
+                 Outlined="true"
+                 @onclick="() => SelectRoom(room.Id)">
+            
+            <MudCardContent Class=" text-center h-100">
+                <MudStack AlignItems="AlignItems.Center" Justify="Justify.Center">
+                    <MudText Typo="Typo.subtitle1">@room.Name</MudText>
+                    <MudStack Row="true" AlignItems="AlignItems.Center" Justify="Justify.Center" Class="mt-2">
+                        <MudIconButton Icon="@Icons.Material.Filled.Delete"
+                                       Color="Color.Error"
+                                       Class="position-absolute top-0 right-0 m-1"
+                                       OnClick="@((e) => DeleteRoom(room.Id))"
+                                       Size="Size.Small" />
+                        <MudIconButton Icon="@(room.IsFavorite ? Icons.Material.Filled.Star : Icons.Material.Outlined.StarBorder)"
+                                       Color="@(room.IsFavorite ? Color.Warning : Color.Default)"
+                                       OnClick="@((e) => ToggleFavorite(room.Id))"
+                                       Size="Size.Medium"
+                                       Class="m-1" />
+                                   
+                    </MudStack>
+                </MudStack>
+            </MudCardContent>
+        </MudCard>
+
+        }
+    </MudStack>
+    @if(UserHasRooms)
+    {
+    
+        <MudText Typo="Typo.h4" GutterBottom="true">Neues Thingy hinzufügen</MudText>
+
+        <MudPaper Class="pa-4 mb-4" Elevation="2">
+            <MudStack Spacing="2">
+                <MudTextField @bind-Value="NewThingyName" Label="Name" Variant="Variant.Outlined" />
+                <MudNumericField @bind-Value="NewThingyAmount" Label="Menge" Variant="Variant.Outlined" />
+                <MudSelect T="Category" Label="Kategorie" @bind-Value="SelectedCategory" Variant="Variant.Outlined">
+                    @foreach (var category in Categories)
+                    {
+                        <MudSelectItem Value="category">@category.Name</MudSelectItem>
+                    }
+                </MudSelect>
+                <MudButton Color="Color.Primary" OnClick="AddThingy">Hinzufügen</MudButton>
+            </MudStack>
+        </MudPaper>
+    <MudText Typo="Typo.h4" GutterBottom="true">Deine Thingies</MudText>
+
+    <MudTable Items="FilteredThingies" SortLabel="Sortieren nach" Hover="true" Sortable="true" Class="mt-4">
+        <ToolBarContent>
+            <MudStack Row="true" AlignItems="AlignItems.Center" Justify="Justify.SpaceBetween" Style="width: 100%;">
+                <MudTextField T="string" @bind-Value="SearchString" Label="Thingy suchen..." Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Search" Class="mr-4" />
+                <MudSelect T="string" @bind-Value="CategoryFilter" Label="Kategorie filtern" Dense="true" Class="w-64">
+                    <MudSelectItem Value="@("All")">Alle</MudSelectItem>
+                    @foreach (var category in Categories)
+                    {
+                        <MudSelectItem Value="@category.Name">@category.Name</MudSelectItem>
+                    }
+                </MudSelect>
+            </MudStack>
+        </ToolBarContent>
+        <HeaderContent>
+            <MudTh SortBy="new Func<Thingy, object>(t => t.Name)">Name</MudTh>
+            <MudTh SortBy="new Func<Thingy, object>(t => t.Category?.Name)">Kategorie</MudTh>
+            <MudTh>Menge</MudTh>
+            <MudTh>Aktionen</MudTh>
+        </HeaderContent>
+        <RowTemplate>
+            <MudTd>@context.Name</MudTd>
+            <MudTd>@context.Category?.Name</MudTd>
+            <MudTd>
+                <MudNumericField T="int" @bind-Value="context.Amount" Variant="Variant.Outlined" Immediate="true" Margin="Margin.Dense"
+                                 OnBlur="@(() => UpdateAmount(context))" />
+            </MudTd>
+            <MudTd>
+                <MudIconButton Icon="@Icons.Material.Filled.Delete" Color="Color.Error" OnClick="@(() => DeleteThingy(context))" />
+            </MudTd>
+        </RowTemplate>
+    </MudTable>
+} else
+{
+    <MudStack Justify="Justify.Center">
+        <MudText Typo="Typo.h2">Erstelle einen Raum um loszulegen!</MudText>
+    </MudStack>
+}
+@code {
+    private int CurrentRoomId;
+    private List<Thingy> AllThingies = new();
+    private List<Room> AllRooms = new();
+    private List<Room> FavoriteRooms = new();
+    private List<Category> Categories = new();
+    private string SearchString = "";
+    private string CategoryFilter = "";
+    private string NewThingyName = "";
+    private int NewThingyAmount = 1;
+    private Category? SelectedCategory;
+    private int CurrentUserId;
+    private bool IsAddRoomDialogOpen = false;
+    private string NewRoomName = "";
+    private bool UserHasRooms = false;
+
+
+    private List<Thingy> FilteredThingies => CategoryFilter == "All" ? AllThingies : AllThingies
+        .Where(t =>
+            (string.IsNullOrWhiteSpace(SearchString) || t.Name.Contains(SearchString, StringComparison.OrdinalIgnoreCase) || t.Category?.Name?.Contains(SearchString, StringComparison.OrdinalIgnoreCase) == true)
+            && (string.IsNullOrWhiteSpace(CategoryFilter) || t.Category?.Name == CategoryFilter)
+        ).ToList();
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            var userIdStr = await JS.InvokeAsync<string>("getUserId");
+            if (!int.TryParse(userIdStr, out CurrentUserId))
+            {
+                Snackbar.Add("Nicht eingeloggt. Bitte erneut anmelden.", Severity.Error);
+                return;
+            }
+            await LoadData();
+        }
+    }
+
+    private async Task OpenCreateRoomDialogAsync()
+    {
+        var parameters = new DialogParameters<CreateRoomDialog>
+        {
+            { nameof(CreateRoomDialog.UserId), CurrentUserId },
+        };
+        var options = new DialogOptions { CloseOnEscapeKey = true };
+
+        var dialog = DialogService.Show<CreateRoomDialog>("Raum hinzufügen", parameters, options);
+        var result = await dialog.Result;
+
+        if (!result.Canceled)
+        {
+            CurrentRoomId = Convert.ToInt32(result.Data);
+            await LoadData();
+        }
+    }
+
+    private async void SelectRoom(int roomId)
+    {
+        if (CurrentRoomId == roomId)
+            return;
+
+        CurrentRoomId = roomId;
+        await LoadData(roomId);
+    }
+    private async Task DeleteRoom(int roomId)
+    {
+        bool? confirmed = await DialogService.ShowMessageBox(
+            "Raum löschen?",
+            "Möchtest du diesen Raum wirklich löschen? Alle enthaltenen Thingies werden ebenfalls gelöscht.",
+            yesText: "Löschen",
+            noText: "Abbrechen",
+            options: new DialogOptions { CloseButton = true });
+
+        if (confirmed != true)
+            return;
+
+        using var db = new ThingyContext();
+
+        var room = await db.Rooms.FirstOrDefaultAsync(r => r.Id == roomId);
+        var thingies = db.Thingies.Where(t => t.RoomId == roomId);
+        db.Thingies.RemoveRange(thingies);
+        db.Rooms.Remove(room);
+        await db.SaveChangesAsync();
+
+        Snackbar.Add("Raum gelöscht.", Severity.Info);
+        await LoadData();
+    }
+
+
+    private string GetRoomCardStyle(int roomId)
+    {
+        var borderColor = roomId == CurrentRoomId ? "#1976d2" : "transparent";
+        return $"min-width: 120px; height: 120px; border: 2px solid {borderColor}; transition: border 0.3s; transition: border 0.3s;";
+    }
+
+    private async Task ToggleFavorite(int roomId)
+    {
+        using var db = new ThingyContext();
+        var room = await db.Rooms.FirstOrDefaultAsync(r => r.Id == roomId && r.UserId == CurrentUserId);
+        if (room == null) return;
+
+        room.IsFavorite = !room.IsFavorite;
+        await db.SaveChangesAsync();
+
+        Snackbar.Add(room.IsFavorite ? "Raum favorisiert." : "Raum aus Favoriten entfernt.", Severity.Normal);
+        await LoadData(CurrentRoomId);
+    }
+
+    private async Task LoadData(int newRoomId = -1)
+    {
+        using var db = new ThingyContext();
+        AllRooms = await db.Rooms
+            .Where(r => r.UserId == CurrentUserId)
+            .ToListAsync();
+        FavoriteRooms = AllRooms.Where(r => r.IsFavorite).ToList();
+        UserHasRooms = AllRooms.Count() > 0;
+        if (UserHasRooms)
+        {
+            if(newRoomId != -1) CurrentRoomId = newRoomId;
+            else
+            {
+                if (FavoriteRooms.Count() > 0) CurrentRoomId = FavoriteRooms.FirstOrDefault().Id;
+                else CurrentRoomId = AllRooms.FirstOrDefault().Id;
+            }
+        }
+        else CurrentRoomId = -1;
+
+        AllThingies = await db.Thingies.Where(t => t.RoomId == CurrentRoomId).Include(t => t.Category).ToListAsync();
+
+        Categories = await db.Categories.Where(c => c.UserId == null || c.UserId == CurrentUserId).ToListAsync();
+        StateHasChanged();
+    }
+
+    private async void AddThingy()
+    {
+        if (string.IsNullOrWhiteSpace(NewThingyName) || SelectedCategory == null)
+        {
+            Snackbar.Add("Bitte Name und Kategorie angeben.", Severity.Warning);
+            return;
+        }
+
+        using var db = new ThingyContext();
+        var newThingy = new Thingy
+        {
+            Name = NewThingyName.Trim(),
+            Amount = NewThingyAmount,
+            CategoryId = SelectedCategory.Id,
+            RoomId = CurrentRoomId
+        };
+
+        db.Thingies.Add(newThingy);
+        await db.SaveChangesAsync();
+
+        NewThingyName = "";
+        NewThingyAmount = 1;
+        SelectedCategory = null;
+
+        await LoadData();
+        Snackbar.Add("Thingy hinzugefügt!", Severity.Success);
+    }
+
+    private async void DeleteThingy(Thingy thingy)
+    {
+        using var db = new ThingyContext();
+
+        db.Thingies.Remove(thingy);
+        await db.SaveChangesAsync();
+        await LoadData();
+        Snackbar.Add("Thingy gelöscht.", Severity.Info);
+    }
+
+    private async void UpdateAmount(Thingy thingy)
+    {
+        using var db = new ThingyContext();
+        var existing = await db.Thingies.FirstOrDefaultAsync(t => t.Id == thingy.Id);
+        if (existing == null) return;
+
+        existing.Amount = thingy.Amount;
+        await db.SaveChangesAsync();
+        Snackbar.Add("Menge aktualisiert.", Severity.Normal);
+    }
+}

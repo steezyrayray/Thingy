@@ -1,0 +1,46 @@
+﻿@using Thingy.Models
+<MudDialog>
+    <TitleContent>
+        Raum hinzufügen
+    </TitleContent>
+    <DialogContent>
+        <MudTextField @bind-Value="Name" Label="Name" Variant="Variant.Outlined"></MudTextField>
+
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="Cancel">Abbrechen</MudButton>
+        <MudButton Color="Color.Primary" OnClick="CreateRoom">Hinzufügen</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter]
+    private IMudDialogInstance MudDialog { get; set; }
+    [Parameter]
+    public int UserId { get; set; }
+    [Parameter]
+    public bool UserHasRooms { get; set; }
+
+    private void CreateRoom()
+    {
+        if (string.IsNullOrWhiteSpace(Name))
+        {
+            Snackbar.Add("Bitte gib einen Namen für den Raum ein.", Severity.Error);
+            return;
+        }
+        var db = new ThingyContext();
+        Room newRoom = new()
+        {
+            Name = Name,
+            UserId = UserId,
+            IsFavorite = UserHasRooms ? false : true
+        };
+        db.Rooms.Add(newRoom);
+        db.SaveChanges();
+        Snackbar.Add("Raum erfolgreich erstellt!", Severity.Success);
+        MudDialog.Close(DialogResult.Ok(newRoom.Id));
+    }
+
+    private void Cancel() => MudDialog.Close();
+    private string Name { get; set; } = string.Empty;
+}

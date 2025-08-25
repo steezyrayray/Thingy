@@ -1,0 +1,104 @@
+﻿@page "/login"
+@page "/logout"
+@page "/"
+@using Thingy.Components.Layout
+@using Thingy.Models
+@using Microsoft.AspNetCore.Mvc
+@using Microsoft.AspNetCore.Http.Extensions;
+@using System.Security.Cryptography
+@using System.Text
+@layout LoginLayout
+@rendermode InteractiveServer
+
+<PageTitle>Login</PageTitle>
+<MudStack Spacing="2">
+    <MudStack Row="true" AlignItems="AlignItems.Center" Justify="Justify.Center" Spacing="1">
+        <MudText Typo="Typo.h2">Thingy</MudText>
+        <MudIcon Icon="@Icons.Material.Filled.Inventory2" Size="Size.Large" Color="Color.Secondary" />
+    </MudStack>
+    <MudText Typo="Typo.h4" Align="Align.Center">Einloggen</MudText>
+
+    <MudTextField @bind-Value="Username" Label="Benutzername" Variant="Variant.Outlined" />
+    <MudTextField @bind-Value="Password" Label="Passwort" Variant="Variant.Outlined" InputType="InputType.Password" />
+
+    @if (!Valid)
+    {
+        <MudText Color="Color.Error" Typo="Typo.body2">Kein Benutzer mit diesen Daten gefunden!</MudText>
+    }
+
+    <MudStack Row="true" Justify="Justify.SpaceBetween">
+        <MudStack Row="true" AlignItems="AlignItems.Center">
+            <MudText Typo="Typo.body2">Noch nicht registriert?</MudText>
+            <MudButton Variant="Variant.Filled" OnClick="@RedirectToRegister">Registrieren</MudButton>
+        </MudStack>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="@TryLogin">Anmelden</MudButton>
+    </MudStack>
+</MudStack>
+
+
+
+
+@code {
+    private string Username { get; set; }
+    private string Password { get; set; }
+    private bool Valid { get; set; } = true;
+
+    private void TryLogin()
+    {
+        using (var db = new ThingyContext())
+        {
+            User foundUser = db.Users.ToList()
+                .Find(x => x.Username == Username && x.HashedPassword == HashPassword(Password));
+
+            if (foundUser == null)
+            {
+                Valid = false;
+            }
+            else
+            {
+                // Call JavaScript to store user ID in localStorage
+
+                var userId = foundUser.Id.ToString();
+                JS.InvokeVoidAsync("cacheUserId", userId);
+
+                // Redirect to dashboard or another page
+                Snackbar.Add("Erfolgreich angemeldet!", Severity.Success);
+                NavigationManager.NavigateTo("/home");
+            }
+        }
+    }
+
+    private void RedirectToRegister()
+    {
+        NavigationManager.NavigateTo("/register");
+    }
+
+    private string UserId;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            if (NavigationManager.Uri.Contains("logout", StringComparison.OrdinalIgnoreCase))
+            {
+                await JS.InvokeAsync<string>("deleteUserId");
+            }
+            UserId = await JS.InvokeAsync<string>("getUserId");
+            if (UserId != null) NavigationManager.NavigateTo("/home");
+        }
+    }
+
+    private string HashPassword(string password)
+    {
+        using (SHA256 sha256 = SHA256.Create())
+        {
+            byte[] bytes = sha256.ComputeHash(Encoding.UTF8.GetBytes(password));
+            StringBuilder builder = new StringBuilder();
+            for (int i = 0; i < bytes.Length; i++)
+            {
+                builder.Append(bytes[i].ToString("x2"));
+            }
+            return builder.ToString();
+        }
+    }
+}

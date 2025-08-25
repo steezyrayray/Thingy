@@ -1,0 +1,6 @@
+C:\DEV\Thingy\obj\Debug\net8.0\Thingy.csproj.AssemblyReference.cache
+C:\DEV\Thingy\obj\Debug\net8.0\Thingy.GeneratedMSBuildEditorConfig.editorconfig
+C:\DEV\Thingy\obj\Debug\net8.0\Thingy.AssemblyInfoInputs.cache
+C:\DEV\Thingy\obj\Debug\net8.0\Thingy.AssemblyInfo.cs
+C:\DEV\Thingy\obj\Debug\net8.0\Thingy.csproj.CoreCompileInputs.cache
+C:\DEV\Thingy\obj\Debug\net8.0\Thingy.MvcApplicationPartsAssemblyInfo.cache
